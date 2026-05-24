@@ -35,17 +35,16 @@ class InferenceService:
     ) -> ChatCompletionResponse:
         self.ensure_model_loaded(model_id, requested_device)
 
-        prompt = "\n".join(f"{m['role']}: {m['content']}" for m in messages)
         text, actual_device = provider.generate(
-            model_id,
-            prompt,
+            model_id=model_id,
+            messages=messages,
             max_tokens=max_tokens,
             temperature=temperature,
         )
 
+        prompt_word_count = sum(len(m["content"].split()) for m in messages)
+        completion_word_count = len(text.split())
         now = int(time())
-        prompt_tokens = len(prompt.split())
-        completion_tokens = len(text.split())
 
         return ChatCompletionResponse(
             id=f"chatcmpl-{now}",
@@ -58,9 +57,9 @@ class InferenceService:
                 )
             ],
             usage=Usage(
-                prompt_tokens=prompt_tokens,
-                completion_tokens=completion_tokens,
-                total_tokens=prompt_tokens + completion_tokens,
+                prompt_tokens=prompt_word_count,
+                completion_tokens=completion_word_count,
+                total_tokens=prompt_word_count + completion_word_count,
             ),
         )
 

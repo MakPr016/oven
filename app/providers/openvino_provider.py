@@ -3,10 +3,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-try:
-    import openvino_genai as ov_genai
-except Exception:
-    ov_genai = None
+from optimum.intel.openvino import OVModelForVisualCausalLM
+from transformers import AutoProcessor
 
 
 class OpenVINOProvider:
@@ -14,15 +12,22 @@ class OpenVINOProvider:
         self.loaded: dict[str, Any] = {}
 
     def load_model(self, model_id: str, model_path: Path, device: str):
-        if ov_genai is None:
-            raise RuntimeError("openvino_genai is not installed correctly")
-
         if not model_path.exists():
             raise FileNotFoundError(f"Model path does not exist: {model_path}")
 
-        pipeline = ov_genai.LLMPipeline(str(model_path), device)
+        processor = AutoProcessor.from_pretrained(
+            str(model_path),
+            trust_remote_code=True,
+        )
+        model = OVModelForVisualCausalLM.from_pretrained(
+            str(model_path),
+            device=device,
+            trust_remote_code=True,
+        )
+
         self.loaded[model_id] = {
-            "pipeline": pipeline,
+            "model": model,
+            "processor": processor,
             "device": device,
             "path": str(model_path),
         }
@@ -37,17 +42,51 @@ class OpenVINOProvider:
     def generate(
         self,
         model_id: str,
-        prompt: str,
+        messages: list[dict],
         max_tokens: int = 256,
         temperature: float = 0.7,
-    ):
+    ) -> tuple[str, str]:
         item = self.loaded[model_id]
-        pipeline = item["pipeline"]
+        model = item["model"]
+        processor = item["processor"]
 
-        result = pipeline.generate(
-            prompt,
+        chat_messages = []
+        for m in messages:
+            chat_messages.append(
+                {
+                    "role": m["role"],
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": m["content"],
+                        }
+                    ],
+                }
+            )
+
+        prompt = processor.apply_chat_template(
+            chat_messages,
+            tokenize=False,
+            add_generation_prompt=True,
+        )
+
+        inputs = processor(
+            text=prompt,
+            return_tensors="pt",
+        )
+
+        input_len = inputs["input_ids"].shape[-1]
+
+        outputs = model.generate(
+            **inputs,
             max_new_tokens=max_tokens,
+            do_sample=temperature > 0,
             temperature=temperature,
         )
 
-        return str(result), item["device"]
+        response = processor.decode(
+            outputs[0][input_len:],
+            skip_special_tokens=True,
+        )
+
+        return response, item["device"]

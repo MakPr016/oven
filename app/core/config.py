@@ -18,8 +18,14 @@ class Settings(BaseSettings):
     log_level: str = Field(default="INFO", alias="LOG_LEVEL")
 
     default_device: str = Field(default="AUTO", alias="DEFAULT_DEVICE")
-    default_model_id: str = Field(default="gemma-local", alias="DEFAULT_MODEL_ID")
-    default_model_path: Path = Field(default=Path("./models/gemma-local"), alias="DEFAULT_MODEL_PATH")
+    default_model_id: str = Field(
+        default="OpenVINO/gemma-4-E4B-it-int4-ov",
+        alias="DEFAULT_MODEL_ID",
+    )
+    default_model_path: Path = Field(
+        default=Path("./models/gemma-4-E4B-it-int4-ov"),
+        alias="DEFAULT_MODEL_PATH",
+    )
     model_cache_dir: Path = Field(default=Path("./models"), alias="MODEL_CACHE_DIR")
     allow_auto_fallback: bool = Field(default=True, alias="ALLOW_AUTO_FALLBACK")
 
